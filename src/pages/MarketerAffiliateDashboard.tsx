@@ -102,8 +102,13 @@ export function MarketerAffiliateDashboard() {
         (e) => handleFirestoreError(e, OperationType.LIST, 'commissions'),
       ),
       onSnapshot(
-        query(collection(db, 'merchantOrders'), where('merchantId', '==', user.uid), limit(100)),
-        (snap) => setLegacyOrders(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MerchantOrder, 'id'>) })).filter((o) => !o.held)),
+        query(
+          collection(db, 'merchantOrders'),
+          where('merchantId', '==', user.uid),
+          where('held', '==', false),
+          limit(100),
+        ),
+        (snap) => setLegacyOrders(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MerchantOrder, 'id'>) }))),
         () => {},
       ),
       onSnapshot(

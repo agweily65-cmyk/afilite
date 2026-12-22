@@ -145,7 +145,7 @@ service cloud.firestore {
     // Merchant Orders
     match /merchantOrders/{orderId} {
       allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().merchantId == request.auth.uid && existing().held != true));
-      allow list: if isAdmin() || (isSignedIn() && resource.data.merchantId == request.auth.uid && resource.data.held != true);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.merchantId == request.auth.uid && resource.data.held == false);
       allow create: if isValidId(orderId) && incoming().status == 'new';
       allow update: if isValidId(orderId) && (
         isAdmin() ||

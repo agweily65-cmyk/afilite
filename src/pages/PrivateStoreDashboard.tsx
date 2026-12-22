@@ -72,11 +72,14 @@ export function PrivateStoreDashboard() {
         (e) => handleFirestoreError(e, OperationType.LIST, 'storeProducts'),
       ),
       onSnapshot(
-        query(collection(db, 'merchantOrders'), where('merchantId', '==', user.uid), limit(200)),
+        query(
+          collection(db, 'merchantOrders'),
+          where('merchantId', '==', user.uid),
+          where('held', '==', false),
+          limit(200),
+        ),
         (snap) => {
-          const list = snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<MerchantOrder, 'id'>) }))
-            .filter((o) => !o.held);
+          const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MerchantOrder, 'id'>) }));
           list.sort((a, b) => String(b.placedAt || '').localeCompare(String(a.placedAt || '')));
           setOrders(list);
         },
