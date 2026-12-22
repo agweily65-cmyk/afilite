@@ -1,0 +1,241 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+
+    function isVerifiedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email == 'agweily65@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedAdminEmail()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function strBound(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow create, update, delete: if isValidId(uid) && isVerifiedAdminEmail();
+    }
+
+    // Settings (doc id = main)
+    match /settings/{settingId} {
+      allow get, list: if true;
+      allow create, update, delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // Public Profiles
+    match /profiles/{uid} {
+      allow get, list: if true;
+      allow create: if isValidId(uid) && isOwner(uid) && (
+        (isVerifiedAdminEmail() && incoming().role == 'admin' && incoming().status == 'approved') ||
+        (incoming().role in ['merchant', 'marketer', 'shipping'] && incoming().status == 'pending')
+      );
+      allow update: if isValidId(uid) && (
+        isAdmin() ||
+        (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'storeName', 'logo', 'color', 'bio', 'about', 'policies',
+          'gallery', 'videos', 'shipMode', 'shipFee', 'whatsapp', 'waCountry', 'waForm', 'updatedAt'
+        ])) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['visits']) && incoming().visits == existing().visits + 1) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['clicks']) && incoming().clicks == existing().clicks + 1)
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Private Partner Contacts (PII isolated)
+    match /partnerContacts/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid) && incoming().uid == uid;
+      allow update: if isValidId(uid) && (
+        isAdmin() ||
+        (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt']))
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Merchant Catalog Products
+    match /products/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId) && isSignedIn() && (
+        isAdmin() || (incoming().merchantId == request.auth.uid && incoming().status == 'pending')
+      );
+      allow update: if isValidId(productId) && incoming().stock >= 0 && incoming().commission >= 0 && (
+        isAdmin() ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'sold', 'updatedAt'])
+          && (existing().stock - incoming().stock) >= 1
+          && (existing().stock - incoming().stock) <= 10
+          && (incoming().sold - existing().sold) >= 1
+          && (incoming().sold - existing().sold) <= 10)
+      );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // Private Store Products
+    match /storeProducts/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId) && isSignedIn() && (incoming().sellerId == request.auth.uid || isAdmin()) && incoming().price >= 1 && incoming().stock >= 0;
+      allow update: if isValidId(productId) && incoming().price >= 1 && incoming().stock >= 0 && (
+        isAdmin() ||
+        (isSignedIn() && existing().sellerId == request.auth.uid) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'sold', 'updatedAt'])
+          && (existing().stock - incoming().stock) >= 1
+          && (existing().stock - incoming().stock) <= 10
+          && (incoming().sold - existing().sold) >= 1
+          && (incoming().sold - existing().sold) <= 10)
+      );
+      allow delete: if isValidId(productId) && (isAdmin() || (isSignedIn() && existing().sellerId == request.auth.uid));
+    }
+
+    // Product Requests
+    match /productRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && existing().merchantId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.merchantId == request.auth.uid);
+      allow create: if isValidId(requestId) && isSignedIn() && incoming().merchantId == request.auth.uid && incoming().status == 'pending';
+      allow update: if isValidId(requestId) && isAdmin() && existing().status == 'pending' && incoming().status in ['approved', 'rejected'];
+      allow delete: if isValidId(requestId) && (isAdmin() || (isSignedIn() && existing().merchantId == request.auth.uid && existing().status == 'pending'));
+    }
+
+    // Store Items
+    match /storeItems/{itemId} {
+      allow get, list: if true;
+      allow create: if isValidId(itemId) && isSignedIn() && (incoming().marketerId == request.auth.uid || isAdmin());
+      allow update: if isValidId(itemId) && isSignedIn() && (existing().marketerId == request.auth.uid || isAdmin()) && incoming().diff(existing()).affectedKeys().hasOnly(['price', 'updatedAt']);
+      allow delete: if isValidId(itemId) && isSignedIn() && (existing().marketerId == request.auth.uid || isAdmin());
+    }
+
+    // Orders (full)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().shippingId == request.auth.uid) || (isSignedIn() && existing().shippingId == '' && existing().merchantId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.shippingId == request.auth.uid || resource.data.merchantId == request.auth.uid || resource.data.marketerId == request.auth.uid));
+      allow create: if isValidId(orderId) && incoming().status == 'new';
+      allow update: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().shippingId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackingNo', 'history', 'updatedAt'])) ||
+        (isSignedIn() && existing().merchantId == request.auth.uid && existing().productColl == 'storeProducts' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackingNo', 'history', 'updatedAt']))
+      );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Merchant Orders
+    match /merchantOrders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().merchantId == request.auth.uid && existing().held != true));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.merchantId == request.auth.uid && resource.data.held != true);
+      allow create: if isValidId(orderId) && incoming().status == 'new';
+      allow update: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().shippingId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackingNo', 'history', 'updatedAt'])) ||
+        (isSignedIn() && existing().merchantId == request.auth.uid && existing().productColl == 'storeProducts' && existing().held != true && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackingNo', 'history', 'updatedAt']))
+      );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Commissions
+    match /commissions/{commissionId} {
+      allow get: if isValidId(commissionId) && (isAdmin() || (isSignedIn() && existing().marketerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.marketerId == request.auth.uid);
+      allow create: if isValidId(commissionId) && incoming().status == 'pending';
+      allow update: if isValidId(commissionId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().shippingId == request.auth.uid && incoming().status in ['pending', 'earned', 'cancelled'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'history', 'updatedAt']))
+      );
+      allow delete: if isValidId(commissionId) && isAdmin();
+    }
+
+    // Public Order Tracking (no customer PII)
+    match /tracking/{orderNo} {
+      allow get, list: if true;
+      allow create: if isValidId(orderNo) && incoming().status == 'new';
+      allow update: if isValidId(orderNo) && (
+        isAdmin() ||
+        (isSignedIn() && existing().shippingId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackingNo', 'history', 'updatedAt'])) ||
+        (isSignedIn() && existing().sellerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackingNo', 'history', 'updatedAt'])) ||
+        (existing().paymentStatus == 'awaiting' && incoming().paymentStatus == 'paid' && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']))
+      );
+      allow delete: if isValidId(orderNo) && isAdmin();
+    }
+
+    // Pre-WhatsApp Orders
+    match /waOrders/{waId} {
+      allow get: if isValidId(waId) && (isAdmin() || (isSignedIn() && existing().sellerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.sellerId == request.auth.uid);
+      allow create: if isValidId(waId) && incoming().status == 'new';
+      allow update: if isValidId(waId) && (isAdmin() || (isSignedIn() && existing().sellerId == request.auth.uid)) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(waId) && isAdmin();
+    }
+
+    // Withdrawals
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(withdrawalId) && isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'pending' && incoming().amount >= 1;
+      allow update: if isValidId(withdrawalId) && isAdmin() && !(existing().status in ['paid', 'rejected']);
+      allow delete: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid && existing().status == 'pending'));
+    }
+
+    // Coupons
+    match /coupons/{couponId} {
+      allow get, list: if true;
+      allow create, delete: if isValidId(couponId) && isAdmin();
+      allow update: if isValidId(couponId) && (
+        isAdmin() ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['uses', 'updatedAt']) && incoming().uses == existing().uses + 1)
+      );
+    }
+
+    // Shipping Rates (companyId_govIndex)
+    match /shippingRates/{rateId} {
+      allow get, list: if true;
+      allow create: if isValidId(rateId) && isSignedIn() && (incoming().companyId == request.auth.uid || isAdmin()) && incoming().price >= 0;
+      allow update: if isValidId(rateId) && isSignedIn() && (existing().companyId == request.auth.uid || isAdmin()) && incoming().diff(existing()).affectedKeys().hasOnly(['price', 'updatedAt']) && incoming().price >= 0;
+      allow delete: if isValidId(rateId) && (isAdmin() || (isSignedIn() && existing().companyId == request.auth.uid));
+    }
+
+    // Admin Shipping Fees (gov_index)
+    match /shippingFees/{feeId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(feeId) && isAdmin() && incoming().price >= 0;
+      allow delete: if isValidId(feeId) && isAdmin();
+    }
+
+    // Reviews
+    match /reviews/{reviewId} {
+      allow get, list: if true;
+      allow create: if isValidId(reviewId) && strBound(incoming().name, 1, 40) && incoming().rating >= 1 && incoming().rating <= 5 && strBound(incoming().text, 1, 500);
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // Duplicate Order Guards (TTL)
+    match /orderGuards/{guardId} {
+      allow get, list: if true;
+      allow create: if isValidId(guardId);
+      allow update, delete: if isValidId(guardId);
+    }
+  }
+}

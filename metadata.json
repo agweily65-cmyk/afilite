@@ -1,0 +1,6 @@
+{
+  "name": "Affiliate Hub",
+  "description": "سوق عربي متكامل للتسويق بالعمولة يربط الإدارة والتجار والمسوّقين وشركات الشحن والعملاء في منصة واحدة بواجهة عربية من اليمين لليسار.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

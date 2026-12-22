@@ -1,0 +1,334 @@
+{
+  "entities": {
+    "Settings": {
+      "title": "Settings",
+      "description": "Global platform configuration stored in settings/main",
+      "type": "object",
+      "properties": {
+        "feePercent": { "type": "number" },
+        "minWithdraw": { "type": "number" },
+        "defaultShipFee": { "type": "number" }
+      },
+      "required": ["feePercent", "minWithdraw", "defaultShipFee"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "Public profile for admins, merchants, marketers, and shipping companies (no PII)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin", "merchant", "marketer", "shipping"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "blocked"] },
+        "name": { "type": "string", "maxLength": 100 },
+        "storeName": { "type": "string", "maxLength": 120 },
+        "logo": { "type": "string", "maxLength": 1500 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "bio": { "type": "string", "maxLength": 600 },
+        "storeMode": { "type": "string", "enum": ["affiliate", "private"] },
+        "visits": { "type": "number" },
+        "clicks": { "type": "number" },
+        "about": { "type": "string", "maxLength": 4000 },
+        "policies": { "type": "string", "maxLength": 8000 },
+        "gallery": { "type": "array" },
+        "videos": { "type": "array" },
+        "shipMode": { "type": "string", "enum": ["platform", "fixed", "free"] },
+        "shipFee": { "type": "number" },
+        "whatsapp": { "type": "string", "maxLength": 20 },
+        "waCountry": { "type": "string", "maxLength": 8 },
+        "waForm": { "type": "boolean" },
+        "subUntil": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["role", "status", "name", "storeName", "color", "visits", "clicks"]
+    },
+    "PartnerContact": {
+      "title": "PartnerContact",
+      "description": "Private partner PII contact data readable only by owner or admin",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 180 },
+        "emailVerified": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["admin", "merchant", "marketer", "shipping"] }
+      },
+      "required": ["uid", "name", "phone", "email"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Merchant catalog product",
+      "type": "object",
+      "properties": {
+        "merchantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "commission": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "sold": { "type": "number" },
+        "sizes": { "type": "array" },
+        "colors": { "type": "array" },
+        "images": { "type": "array" },
+        "gallery": { "type": "array" },
+        "videos": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectReason": { "type": "string" },
+        "blockedMarketers": { "type": "array" }
+      },
+      "required": ["merchantId", "name", "category", "price", "commission", "salePrice", "stock", "status"]
+    },
+    "StoreProduct": {
+      "title": "StoreProduct",
+      "description": "Private store product managed directly by seller",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "sold": { "type": "number" },
+        "sizes": { "type": "array" },
+        "colors": { "type": "array" },
+        "images": { "type": "array" },
+        "gallery": { "type": "array" },
+        "videos": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "hidden"] }
+      },
+      "required": ["sellerId", "name", "category", "price", "salePrice", "stock", "status"]
+    },
+    "ProductRequest": {
+      "title": "ProductRequest",
+      "description": "Merchant edit or delete request awaiting admin approval",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["edit", "delete"] },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "merchantId": { "type": "string" },
+        "changes": { "type": "object" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
+      },
+      "required": ["type", "productId", "merchantId", "status"]
+    },
+    "StoreItem": {
+      "title": "StoreItem",
+      "description": "Affiliate marketer selected item (id = marketerId_productId)",
+      "type": "object",
+      "properties": {
+        "marketerId": { "type": "string" },
+        "productId": { "type": "string" },
+        "price": { "type": "number" }
+      },
+      "required": ["marketerId", "productId", "price"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Full customer order (id = orderNo)",
+      "type": "object",
+      "properties": {
+        "orderNo": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "qty": { "type": "number" },
+        "items": { "type": "array" },
+        "merchantId": { "type": "string" },
+        "marketerId": { "type": "string" },
+        "storeId": { "type": "string" },
+        "productColl": { "type": "string", "enum": ["products", "storeProducts"] },
+        "shippingId": { "type": "string" },
+        "shippingName": { "type": "string" },
+        "governorate": { "type": "string" },
+        "status": { "type": "string", "enum": ["new", "received", "shipping", "delivered", "cancelled", "returned"] },
+        "trackingNo": { "type": "string" },
+        "total": { "type": "number" },
+        "merchantAmount": { "type": "number" },
+        "commission": { "type": "number" },
+        "grossCommission": { "type": "number" },
+        "platformFee": { "type": "number" },
+        "shipWaived": { "type": "number" },
+        "shipExtra": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cod", "online"] },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "address": { "type": "string" }
+      },
+      "required": ["orderNo", "productId", "merchantId", "marketerId", "status", "total"]
+    },
+    "MerchantOrder": {
+      "title": "MerchantOrder",
+      "description": "Seller copy of order (same id; private store includes phone & address and held flag)",
+      "type": "object",
+      "properties": {
+        "orderNo": { "type": "string" },
+        "merchantId": { "type": "string" },
+        "status": { "type": "string" },
+        "total": { "type": "number" },
+        "merchantAmount": { "type": "number" },
+        "customerName": { "type": "string" },
+        "held": { "type": "boolean" }
+      },
+      "required": ["orderNo", "merchantId", "status", "total", "merchantAmount"]
+    },
+    "Commission": {
+      "title": "Commission",
+      "description": "Marketer commission ledger (id = orderNo)",
+      "type": "object",
+      "properties": {
+        "orderNo": { "type": "string" },
+        "marketerId": { "type": "string" },
+        "shippingId": { "type": "string" },
+        "productId": { "type": "string" },
+        "amount": { "type": "number" },
+        "grossAmount": { "type": "number" },
+        "shipWaived": { "type": "number" },
+        "shipExtra": { "type": "number" },
+        "shipRule": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "earned", "cancelled"] }
+      },
+      "required": ["orderNo", "marketerId", "amount", "status"]
+    },
+    "Tracking": {
+      "title": "Tracking",
+      "description": "Public PII-free order tracking doc (id = orderNo)",
+      "type": "object",
+      "properties": {
+        "orderNo": { "type": "string" },
+        "productName": { "type": "string" },
+        "qty": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cod", "online"] },
+        "paymentStatus": { "type": "string", "enum": ["cod", "awaiting", "paid"] },
+        "status": { "type": "string", "enum": ["new", "received", "shipping", "delivered", "cancelled", "returned"] },
+        "trackingNo": { "type": "string" },
+        "shippingId": { "type": "string" },
+        "shippingName": { "type": "string" },
+        "governorate": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "history": { "type": "array" }
+      },
+      "required": ["orderNo", "productName", "qty", "total", "status"]
+    },
+    "WaOrder": {
+      "title": "WaOrder",
+      "description": "Pre-WhatsApp order from private store",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["new", "done", "cancelled"] },
+        "sellerId": { "type": "string" },
+        "storeName": { "type": "string" },
+        "channel": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "qty": { "type": "number" },
+        "items": { "type": "array" },
+        "total": { "type": "number" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "governorate": { "type": "string" },
+        "address": { "type": "string" }
+      },
+      "required": ["status", "sellerId", "productId", "customerName", "customerPhone"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Partner wallet withdrawal request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "role": { "type": "string", "enum": ["marketer", "merchant"] },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["vodafone", "instapay", "bank", "paypal"] },
+        "account": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "paid", "rejected"] }
+      },
+      "required": ["userId", "role", "amount", "method", "account", "status"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Platform discount coupon",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "type": { "type": "string", "enum": ["percent", "fixed"] },
+        "value": { "type": "number" },
+        "active": { "type": "boolean" },
+        "uses": { "type": "number" }
+      },
+      "required": ["code", "type", "value", "active", "uses"]
+    },
+    "ShippingRate": {
+      "title": "ShippingRate",
+      "description": "Shipping company coverage rate (id = companyId_govIndex)",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "governorate": { "type": "string" },
+        "govIndex": { "type": "number" },
+        "price": { "type": "number" }
+      },
+      "required": ["companyId", "governorate", "govIndex", "price"]
+    },
+    "ShippingFee": {
+      "title": "ShippingFee",
+      "description": "Admin shipping fee override per governorate (id = gov_index)",
+      "type": "object",
+      "properties": {
+        "governorate": { "type": "string" },
+        "price": { "type": "number" },
+        "key": { "type": "string" }
+      },
+      "required": ["governorate", "price", "key"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer product review",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "name": { "type": "string", "maxLength": 40 },
+        "rating": { "type": "number" },
+        "text": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["productId", "name", "rating", "text"]
+    },
+    "OrderGuard": {
+      "title": "OrderGuard",
+      "description": "TTL duplicate-order prevention guard (12h buckets)",
+      "type": "object",
+      "properties": {
+        "orderNo": { "type": "string" },
+        "kind": { "type": "string" },
+        "expiresAt": { "type": "string" }
+      },
+      "required": ["expiresAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": { "schema": "Settings", "description": "Singleton platform settings (main)" },
+    "/profiles/{uid}": { "schema": "Profile", "description": "Public partner profiles" },
+    "/partnerContacts/{uid}": { "schema": "PartnerContact", "description": "Private partner PII contact details" },
+    "/products/{productId}": { "schema": "Product", "description": "Merchant catalog products" },
+    "/storeProducts/{productId}": { "schema": "StoreProduct", "description": "Private store products" },
+    "/productRequests/{requestId}": { "schema": "ProductRequest", "description": "Merchant edit/delete requests" },
+    "/storeItems/{itemId}": { "schema": "StoreItem", "description": "Affiliate selected catalog items" },
+    "/orders/{orderId}": { "schema": "Order", "description": "Full orders with PII" },
+    "/merchantOrders/{orderId}": { "schema": "MerchantOrder", "description": "Seller order view" },
+    "/commissions/{commissionId}": { "schema": "Commission", "description": "Marketer commission ledger" },
+    "/tracking/{orderNo}": { "schema": "Tracking", "description": "Public PII-free tracking snapshot" },
+    "/waOrders/{waId}": { "schema": "WaOrder", "description": "Private store WhatsApp pre-form orders" },
+    "/withdrawals/{withdrawalId}": { "schema": "Withdrawal", "description": "Partner withdrawal requests" },
+    "/coupons/{couponId}": { "schema": "Coupon", "description": "Platform discount coupons" },
+    "/shippingRates/{rateId}": { "schema": "ShippingRate", "description": "Shipping company rates" },
+    "/shippingFees/{feeId}": { "schema": "ShippingFee", "description": "Admin shipping fee overrides" },
+    "/reviews/{reviewId}": { "schema": "Review", "description": "Customer product reviews" },
+    "/orderGuards/{guardId}": { "schema": "OrderGuard", "description": "Duplicate order TTL guard records" }
+  }
+}

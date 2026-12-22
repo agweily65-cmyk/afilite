@@ -1,0 +1,503 @@
+import React, { useState } from 'react';
+import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import {
+  Store,
+  Megaphone,
+  Truck,
+  ArrowRight,
+  LogOut,
+  CheckCircle2,
+  Clock,
+  ShieldAlert,
+  Ban,
+} from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  COUNTRIES,
+  HERO_IMAGE,
+  ROLE_LABELS,
+  formatPhoneForStorage,
+  validateEmail,
+  validatePhoneByCountry,
+} from '../lib/constants';
+import type { UserRole } from '../types';
+import { Field, SafeImage, btnPrimaryCls, btnSecondaryCls, inputCls, useToast } from '../components/ui';
+
+const ROLE_CARDS: { role: Exclude<UserRole, 'admin'>; title: string; desc: string; points: string[]; icon: typeof Store }[] = [
+  {
+    role: 'merchant',
+    title: 'تاجر',
+    desc: 'اعرض منتجاتك أمام شبكة المسوّقين وضاعف مبيعاتك.',
+    points: ['رفع المنتجات وتحديد عمولة المسوّق', 'متابعة الطلبات وحساب صافي الأرباح', 'إدارة التعديلات وسحب المستحقات'],
+    icon: Store,
+  },
+  {
+    role: 'marketer',
+    title: 'مسوّق',
+    desc: 'امتلك متجرك الخاص برابط مباشر وابدأ البيع فوراً.',
+    points: ['متجر أفلييت بمنتجات التجار المعتمدة', 'إمكانية التحول لمتجر خاص بمنتجاتك', 'حرية تعديل السعر والعمولة وتخصيص الهوية'],
+    icon: Megaphone,
+  },
+  {
+    role: 'shipping',
+    title: 'شركة شحن',
+    desc: 'اربط مناطق تغطيتك واستلم الطلبات لتوصيلها بسرعة.',
+    points: ['تحديد المحافظات المغطاة وسعر كل محافظة', 'تحديث مراحل التوصيل ورقم التتبع', 'كشف واضح بالمبالغ المطلوب تحصيلها'],
+    icon: Truck,
+  },
+];
+
+export function PartnerLanding() {
+  const { signInWithGoogle } = useAuth();
+  const { notify } = useToast();
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async () => {
+    setLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch {
+      notify('تعذر تسجيل الدخول عبر Google. يرجى المحاولة مرة أخرى.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f6f4ee] flex flex-col">
+      <header className="w-full border-b border-[#e4ded0] bg-white">
+        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-8">
+          <a href="#/dash" className="font-display text-xl font-extrabold tracking-tight text-[#0d6e64] whitespace-nowrap shrink-0">
+            Affiliate Hub
+          </a>
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#4b5d59]">
+            <a href="#roles" className="hover:text-[#111c1a] whitespace-nowrap shrink-0">الأدوار</a>
+            <a href="#how" className="hover:text-[#111c1a] whitespace-nowrap shrink-0">كيف تعمل المنصة</a>
+          </nav>
+          <button type="button" disabled={loading} onClick={handleLogin} className={btnPrimaryCls}>
+            {loading ? 'جارٍ الدخول...' : 'تسجيل الدخول'}
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-5 py-10 md:py-16 space-y-16">
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
+          <div className="flex flex-col justify-center space-y-6">
+            <p className="text-xs font-semibold text-[#0d6e64]">سوق التسويق بالعمولة العربي</p>
+            <h1 className="text-3xl sm:text-5xl font-extrabold text-[#111c1a] leading-[1.2]">
+              منصة واحدة تجمع التجار والمسوّقين وشركات الشحن
+            </h1>
+            <p className="text-base text-[#4b5d59] leading-relaxed max-w-xl">
+              ابدأ كمسوّق بمتجر جاهز باسمك، أو كتاجر يعرض منتجاته لآلاف العملاء، أو كشركة شحن تدير التوصيل عبر محافظات مصر الـ 27 بدقة ووضوح.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button type="button" disabled={loading} onClick={handleLogin} className={`${btnPrimaryCls} px-6 py-3 text-base`}>
+                {loading ? 'جارٍ تسجيل الدخول...' : 'تسجيل الدخول / إنشاء حساب'}
+              </button>
+            </div>
+            <p className="text-xs text-[#6e7f7b]">
+              الدخول للشركاء والإدارة عبر Google · العميل يطلب مباشرة بدون حساب.
+            </p>
+          </div>
+          <div className="rounded-2xl overflow-hidden border border-[#e4ded0] bg-[#ebe6da] min-h-[300px]">
+            <SafeImage src={HERO_IMAGE} alt="Affiliate Hub" eager className="w-full h-full object-cover" />
+          </div>
+        </section>
+
+        <section id="roles" className="space-y-6">
+          <div>
+            <h2 className="text-2xl font-bold text-[#111c1a]">اختر دورك في المنصة</h2>
+            <p className="text-sm text-[#4b5d59] mt-1">ثلاثة مسارات واضحة للشركاء مع لوحة تحكم مخصصة لكل طرف.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {ROLE_CARDS.map((card) => {
+              const Icon = card.icon;
+              return (
+                <div key={card.role} className="bg-white border border-[#e4ded0] rounded-2xl p-6 flex flex-col justify-between gap-5">
+                  <div className="space-y-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#e7f3f1] text-[#0d6e64] flex items-center justify-center">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <h3 className="text-lg font-bold text-[#111c1a]">{card.title}</h3>
+                    <p className="text-sm text-[#4b5d59] leading-relaxed">{card.desc}</p>
+                    <ul className="space-y-2 pt-2 text-sm text-[#111c1a]">
+                      {card.points.map((pt, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#0d6e64] shrink-0 mt-0.5" />
+                          <span>{pt}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <button type="button" onClick={handleLogin} className={`${btnSecondaryCls} w-full`}>
+                    ابدأ كـ {card.title}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section id="how" className="border-t border-[#e4ded0] pt-10 grid grid-cols-1 sm:grid-cols-3 gap-8">
+          <div>
+            <p className="text-sm font-bold text-[#0d6e64] tabular-nums">01</p>
+            <h3 className="mt-1 text-base font-bold text-[#111c1a]">سجّل واختر دورك</h3>
+            <p className="mt-1 text-sm text-[#4b5d59] leading-relaxed">أكمل بياناتك وأكّد بريدك الإلكتروني برمز صالح لمدة 10 دقائق ثم انتظر تفعيل الإدارة.</p>
+          </div>
+          <div>
+            <p className="text-sm font-bold text-[#0d6e64] tabular-nums">02</p>
+            <h3 className="mt-1 text-base font-bold text-[#111c1a]">أدر متجرك أو منتجاتك</h3>
+            <p className="mt-1 text-sm text-[#4b5d59] leading-relaxed">اختر منتجات الكتالوج أو أضف منتجاتك الخاصة وشارك رابط متجرك مع عملائك مباشرة.</p>
+          </div>
+          <div>
+            <p className="text-sm font-bold text-[#0d6e64] tabular-nums">03</p>
+            <h3 className="mt-1 text-base font-bold text-[#111c1a]">تتبع الطلبات والأرباح</h3>
+            <p className="mt-1 text-sm text-[#4b5d59] leading-relaxed">كل طلب يتحرك بشفافية من الإنشاء حتى التسليم مع توزيع تلقائي للعمولات والأرباح.</p>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-[#e4ded0] bg-white py-5">
+        <div className="max-w-6xl mx-auto px-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6e7f7b]">
+          <span>Affiliate Hub — سوق التسويق بالعمولة</span>
+          <span>العملة المعتمدة: الجنيه المصري (ج.م)</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export function PartnerRegistration() {
+  const { user, signOut } = useAuth();
+  const { notify } = useToast();
+  const [step, setStep] = useState<'role' | 'form' | 'otp'>('role');
+  const [role, setRole] = useState<Exclude<UserRole, 'admin'>>('marketer');
+  const [name, setName] = useState(user?.displayName || '');
+  const [storeName, setStoreName] = useState('');
+  const [countryCode, setCountryCode] = useState('EG');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState(user?.email || '');
+  const [otpCode, setOtpCode] = useState('');
+  const [previewOtp, setPreviewOtp] = useState('');
+  const [sending, setSending] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const selectedCountry = COUNTRIES.find((c) => c.code === countryCode) || COUNTRIES[0];
+
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (name.trim().length < 2) {
+      notify('يرجى إدخال الاسم الكامل', 'error');
+      return;
+    }
+    if (role !== 'shipping' && storeName.trim().length < 2) {
+      notify('يرجى إدخال اسم المتجر', 'error');
+      return;
+    }
+    if (!validatePhoneByCountry(phone, countryCode)) {
+      notify(`رقم الهاتف غير صحيح لدولة ${selectedCountry.name}`, 'error');
+      return;
+    }
+    if (!validateEmail(email)) {
+      notify('صيغة البريد الإلكتروني غير صحيحة', 'error');
+      return;
+    }
+
+    setSending(true);
+    try {
+      const res = await fetch('/api/otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || 'تعذر إرسال كود التأكيد', 'error');
+        return;
+      }
+      setPreviewOtp(data.previewCode || '');
+      setStep('otp');
+      notify('تم إرسال كود التأكيد (صالح لمدة 10 دقائق)');
+    } catch {
+      notify('تعذر الاتصال بالخادم لإرسال الكود', 'error');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleVerifyAndRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      notify('يرجى إدخال الكود المكون من 6 أرقام', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), code: otpCode.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.verified) {
+        notify(data.error || 'كود التأكيد غير صحيح', 'error');
+        return;
+      }
+
+      const storedPhone = formatPhoneForStorage(phone, countryCode);
+      const finalStoreName = role === 'shipping' ? name.trim() : storeName.trim();
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'partnerContacts', user.uid), {
+        uid: user.uid,
+        userId: user.uid,
+        name: name.trim(),
+        phone: storedPhone,
+        countryCode,
+        email: email.trim().toLowerCase(),
+        emailVerified: true,
+        role,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'profiles', user.uid), {
+        uid: user.uid,
+        userId: user.uid,
+        role,
+        status: 'pending',
+        name: name.trim(),
+        storeName: finalStoreName,
+        bio: '',
+        color: '#0d6e64',
+        logo: '',
+        visits: 0,
+        clicks: 0,
+        storeMode: 'affiliate',
+        subUntil: '',
+        about: '',
+        policies: '',
+        gallery: [],
+        videos: [],
+        shipMode: 'platform',
+        shipFee: 0,
+        whatsapp: '',
+        waCountry: countryCode,
+        waForm: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      notify('تم إرسال طلب التسجيل بنجاح وهو الآن قيد المراجعة');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `profiles/${user.uid}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f6f4ee] py-10 px-4">
+      <div className="max-w-3xl mx-auto space-y-6">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-[#111c1a]">إكمال تسجيل الشريك</h1>
+            <p className="text-sm text-[#4b5d59] mt-0.5">أنشئ ملفك في Affiliate Hub لتفعيل حسابك من الإدارة.</p>
+          </div>
+          <button type="button" onClick={() => void signOut()} className={btnSecondaryCls}>
+            <LogOut className="w-4 h-4" />
+            <span>خروج</span>
+          </button>
+        </div>
+
+        {step === 'role' ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {ROLE_CARDS.map((card) => {
+                const Icon = card.icon;
+                const active = role === card.role;
+                return (
+                  <button
+                    key={card.role}
+                    type="button"
+                    onClick={() => setRole(card.role)}
+                    className={`text-right p-5 rounded-2xl border transition-colors bg-white flex flex-col gap-3 ${
+                      active ? 'border-[#0d6e64] ring-1 ring-[#0d6e64]' : 'border-[#e4ded0] hover:border-[#b7b0a0]'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-[#e7f3f1] text-[#0d6e64] flex items-center justify-center">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-[#111c1a]">{card.title}</h3>
+                      <p className="text-xs text-[#4b5d59] mt-1 leading-relaxed">{card.desc}</p>
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-[#111c1a]">
+                      {card.points.map((p, i) => (
+                        <li key={i} className="flex items-start gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#0d6e64] shrink-0 mt-0.5" />
+                          <span>{p}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setStep('form')} className={btnPrimaryCls}>
+                متابعة كـ {ROLE_LABELS[role]}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 'form' ? (
+          <form onSubmit={handleSendOtp} className="bg-white border border-[#e4ded0] rounded-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-[#efeae0] pb-3">
+              <h2 className="text-lg font-bold text-[#111c1a]">بيانات حساب {ROLE_LABELS[role]}</h2>
+              <button type="button" onClick={() => setStep('role')} className="text-sm font-medium text-[#0d6e64] inline-flex items-center gap-1">
+                <ArrowRight className="w-4 h-4" />
+                <span>تغيير الدور</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="الاسم الكامل">
+                <input type="text" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+              </Field>
+              {role !== 'shipping' ? (
+                <Field label="اسم المتجر">
+                  <input type="text" required maxLength={120} value={storeName} onChange={(e) => setStoreName(e.target.value)} className={inputCls} />
+                </Field>
+              ) : (
+                <div className="flex items-end pb-2 text-xs text-[#6e7f7b]">
+                  سيتم استخدام اسمك كاسم شركة الشحن.
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Field label="الدولة (18 دولة عربية)">
+                <select value={countryCode} onChange={(e) => setCountryCode(e.target.value)} className={inputCls}>
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name} (+{c.dial})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="رقم الهاتف">
+                  <input
+                    type="tel"
+                    required
+                    dir="ltr"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className={`${inputCls} text-left font-mono-num`}
+                    placeholder={selectedCountry.placeholder}
+                  />
+                </Field>
+              </div>
+            </div>
+
+            <Field label="البريد الإلكتروني" hint="سنرسل كود تأكيد من 6 أرقام صالح لمدة 10 دقائق.">
+              <input type="email" required dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} className={`${inputCls} text-left`} />
+            </Field>
+
+            <div className="flex justify-end pt-2">
+              <button type="submit" disabled={sending} className={btnPrimaryCls}>
+                {sending ? 'جارٍ إرسال الكود...' : 'إرسال كود التأكيد'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {step === 'otp' ? (
+          <form onSubmit={handleVerifyAndRegister} className="bg-white border border-[#e4ded0] rounded-2xl p-6 space-y-5 max-w-md mx-auto">
+            <div>
+              <h2 className="text-lg font-bold text-[#111c1a]">تأكيد البريد الإلكتروني</h2>
+              <p className="text-sm text-[#4b5d59] mt-1">
+                أدخل رمز التحقق المرسل إلى <span dir="ltr" className="font-medium text-[#111c1a]">{email}</span>
+              </p>
+            </div>
+
+            {previewOtp ? (
+              <div className="p-3 rounded-xl bg-[#efeae0] text-xs text-[#111c1a] flex items-center justify-between gap-2">
+                <span>رمز التحقق (وضع المعاينة):</span>
+                <span className="font-mono-num font-bold text-base text-[#0d6e64] tracking-widest">{previewOtp}</span>
+              </div>
+            ) : null}
+
+            <Field label="رمز التأكيد (6 أرقام)">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className={`${inputCls} text-center text-lg font-mono-num tracking-[0.4em]`}
+                placeholder="000000"
+              />
+            </Field>
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <button type="button" onClick={() => setStep('form')} className={btnSecondaryCls}>تعديل البيانات</button>
+              <button type="submit" disabled={submitting} className={btnPrimaryCls}>
+                {submitting ? 'جارٍ التحقق...' : 'تأكيد وإرسال الطلب'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function StatusGateScreen({ status }: { status: 'pending' | 'rejected' | 'blocked' }) {
+  const { signOut, profile } = useAuth();
+  const config = {
+    pending: {
+      title: 'طلبك قيد المراجعة',
+      desc: 'تم استلام بياناتك بنجاح، وتقوم الإدارة حالياً بمراجعة حسابك وتفعيله قريباً.',
+      icon: Clock,
+      color: 'text-[#b45309] bg-[#fffbeb]',
+    },
+    rejected: {
+      title: 'لم تتم الموافقة',
+      desc: 'نأسف، لم تتم الموافقة على طلب تفعيل هذا الحساب في الوقت الحالي.',
+      icon: ShieldAlert,
+      color: 'text-[#b91c1c] bg-[#fef2f2]',
+    },
+    blocked: {
+      title: 'تم إيقاف متجرك مؤقتاً',
+      desc: 'تم إيقاف هذا الحساب مؤقتاً من قِبل الإدارة. يرجى التواصل مع الدعم لمزيد من التفاصيل.',
+      icon: Ban,
+      color: 'text-[#b91c1c] bg-[#fef2f2]',
+    },
+  }[status];
+
+  const Icon = config.icon;
+
+  return (
+    <div className="min-h-screen bg-[#f6f4ee] flex items-center justify-center p-6">
+      <div className="max-w-md w-full bg-white border border-[#e4ded0] rounded-2xl p-8 text-center space-y-4">
+        <div className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center ${config.color}`}>
+          <Icon className="w-7 h-7" />
+        </div>
+        <h1 className="text-2xl font-bold text-[#111c1a]">{config.title}</h1>
+        <p className="text-sm text-[#4b5d59] leading-relaxed">{config.desc}</p>
+        {profile ? <p className="text-xs text-[#6e7f7b]">{profile.name} · {ROLE_LABELS[profile.role]}</p> : null}
+        <div className="pt-3">
+          <button type="button" onClick={() => void signOut()} className={btnSecondaryCls}>
+            <LogOut className="w-4 h-4" />
+            <span>تسجيل الخروج</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

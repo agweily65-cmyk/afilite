@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+:root {
+  --brand: #0d6e64;
+  --brand-hover: #09544c;
+  --secondary: #f59e0b;
+  --canvas: #f6f4ee;
+  --surface: #ffffff;
+  --surface-muted: #efeae0;
+  --border: #e4ded0;
+  --ink: #111c1a;
+  --ink-muted: #4b5d59;
+  --ink-subtle: #6e7f7b;
+}
+
+@layer base {
+  html {
+    direction: rtl;
+    font-family: "Tajawal", "Segoe UI", system-ui, sans-serif;
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: "Changa", "Tajawal", system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: "JetBrains Mono", "Tajawal", monospace;
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: var(--brand);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+.brand-bg {
+  background-color: var(--brand);
+}
+
+.brand-bg:hover {
+  background-color: var(--brand-hover);
+}
+
+.brand-text {
+  color: var(--brand);
+}
+
+.brand-border {
+  border-color: var(--brand);
+}
+
+.brand-soft {
+  background-color: color-mix(in srgb, var(--brand) 10%, white);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
