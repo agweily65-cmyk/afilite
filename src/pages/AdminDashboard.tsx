@@ -58,6 +58,7 @@ import type {
   CommissionStatus,
   Coupon,
   Order,
+  OrderMessage,
   OrderStatus,
   PartnerContact,
   ProductRequest,
@@ -70,6 +71,7 @@ import type {
 import { DashboardShell, type DashTab } from '../components/DashboardShell';
 import { SalesChart } from '../components/SalesChart';
 import { OrderPipeline, getOrderTone } from '../components/OrderPipeline';
+import { OrderMessagesPanel } from '../components/OrderMessagesPanel';
 import { StoreSettingsEditor } from '../components/StoreSettingsEditor';
 import { AdminProductsTab } from '../components/AdminProductsTab';
 import { AdminSiteSettingsTab } from '../components/AdminSiteSettingsTab';
@@ -111,6 +113,7 @@ export function AdminDashboard() {
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [shippingFees, setShippingFees] = useState<ShippingFee[]>([]);
+  const [msgCounts, setMsgCounts] = useState<Record<string, number>>({});
 
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
@@ -205,6 +208,18 @@ export function AdminDashboard() {
             if (idx >= 0) draft[idx] = String(f.price);
           });
           setGovFeeDraft(draft);
+        },
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'orderMessages'), limit(500)),
+        (snap) => {
+          const counts: Record<string, number> = {};
+          snap.docs.forEach((d) => {
+            const msg = d.data() as OrderMessage;
+            if (msg.orderNo) counts[msg.orderNo] = (counts[msg.orderNo] || 0) + 1;
+          });
+          setMsgCounts(counts);
         },
         () => {},
       ),
@@ -733,7 +748,9 @@ export function AdminDashboard() {
                       <td className="py-3 px-4 font-semibold tabular-nums whitespace-nowrap">{formatEGP(o.total)}</td>
                       <td className="py-3 px-4"><StatusText label={ORDER_STATUS_LABELS[o.status]} tone={getOrderTone(o.status)} /></td>
                       <td className="py-3 px-4">
-                        <button type="button" onClick={() => setSelectedOrder(o)} className={`${btnSecondaryCls} py-1.5 px-3 text-xs`}>التفاصيل</button>
+                        <button type="button" onClick={() => setSelectedOrder(o)} className={`${btnSecondaryCls} py-1.5 px-3 text-xs`}>
+                          التفاصيل{(msgCounts[o.orderNo] || 0) > 0 ? ` (${msgCounts[o.orderNo]})` : ''}
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -1070,6 +1087,14 @@ export function AdminDashboard() {
                 </button>
               </div>
             </div>
+            {selectedOrder.marketerId ? (
+              <OrderMessagesPanel
+                orderNo={selectedOrder.orderNo}
+                marketerId={selectedOrder.marketerId}
+                senderRole="admin"
+                senderName={settings.siteName || 'الإدارة'}
+              />
+            ) : null}
           </div>
         ) : null}
       </Modal>

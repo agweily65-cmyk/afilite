@@ -32,6 +32,7 @@ export function StoreSettingsEditor({
   const [shipFee, setShipFee] = useState(String(profile.shipFee ?? 0));
   const [waCountry, setWaCountry] = useState(profile.waCountry || 'EG');
   const [whatsapp, setWhatsapp] = useState(profile.whatsapp || '');
+  const [waEnabled, setWaEnabled] = useState(profile.waEnabled !== false);
   const [waForm, setWaForm] = useState(Boolean(profile.waForm));
   const [saving, setSaving] = useState(false);
 
@@ -66,7 +67,7 @@ export function StoreSettingsEditor({
     }
 
     let finalWhatsapp = '';
-    if ((isPrivate || isAdminEdit) && whatsapp.trim()) {
+    if (isMarketer && whatsapp.trim()) {
       const intl = normalizeWhatsappPhone(whatsapp, waCountry);
       if (!isValidWhatsappDigits(intl)) {
         notify('رقم واتساب يجب أن يكون من 8 إلى 15 رقماً', 'error');
@@ -93,10 +94,13 @@ export function StoreSettingsEditor({
         payload.shipMode = shipMode;
         payload.shipFee = Math.max(0, Number(shipFee) || 0);
       }
-      if (isPrivate || (isAdminEdit && isMarketer)) {
+      if (isMarketer) {
         payload.waCountry = waCountry;
         payload.whatsapp = finalWhatsapp;
-        payload.waForm = waForm;
+        payload.waEnabled = waEnabled;
+        if (isPrivate || isAdminEdit) {
+          payload.waForm = waForm;
+        }
       }
       await updateDoc(doc(db, 'profiles', profile.uid), payload);
       notify('تم حفظ إعدادات المتجر بنجاح');
@@ -170,18 +174,24 @@ export function StoreSettingsEditor({
         </div>
       </div>
 
-      {isPrivate ? (
+      {isMarketer ? (
         <div className="bg-white border border-[#e4ded0] rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-bold text-[#111c1a]">زر الطلب عبر واتساب</h3>
-              <p className="text-xs text-[#6e7f7b]">أدخل رقمك ليظهر زر واتساب داخل متجرك الخاص (اتركه فارغاً لإخفائه).</p>
+              <h3 className="text-base font-bold text-[#111c1a]">أيقونة الواتساب أسفل المتجر</h3>
+              <p className="text-xs text-[#6e7f7b]">
+                أضف رقم واتساب ليظهر زر عائم أسفل متجرك لتواصل العملاء معك، ويمكنك إظهاره أو إخفاؤه في أي وقت.
+              </p>
             </div>
-            {whatsapp ? (
-              <button type="button" onClick={() => setWhatsapp('')} className="text-xs text-[#b91c1c] font-medium">
-                إخفاء الزر
-              </button>
-            ) : null}
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-[#111c1a] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={waEnabled}
+                onChange={(e) => setWaEnabled(e.target.checked)}
+                className="w-4 h-4 accent-[#0d6e64]"
+              />
+              <span>{waEnabled ? 'ظاهر للعملاء' : 'مخفي'}</span>
+            </label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Field label="الدولة">
@@ -206,10 +216,12 @@ export function StoreSettingsEditor({
               </Field>
             </div>
           </div>
-          <label className="inline-flex items-center gap-2 text-sm text-[#111c1a] cursor-pointer">
-            <input type="checkbox" checked={waForm} onChange={(e) => setWaForm(e.target.checked)} className="w-4 h-4 accent-[#0d6e64]" />
-            <span>تفعيل نموذج طلب قبل واتساب</span>
-          </label>
+          {isPrivate ? (
+            <label className="inline-flex items-center gap-2 text-sm text-[#111c1a] cursor-pointer">
+              <input type="checkbox" checked={waForm} onChange={(e) => setWaForm(e.target.checked)} className="w-4 h-4 accent-[#0d6e64]" />
+              <span>تفعيل نموذج طلب قبل واتساب</span>
+            </label>
+          ) : null}
         </div>
       ) : null}
 

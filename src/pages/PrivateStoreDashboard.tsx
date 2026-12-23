@@ -13,7 +13,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { Copy, MessageCircle, Plus, AlertTriangle } from 'lucide-react';
+import { Copy, MessageCircle, MessageSquare, Plus, AlertTriangle } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { ORDER_FLOW, ORDER_STATUS_LABELS, formatDateAr, formatEGP, formatNumber } from '../lib/constants';
@@ -24,14 +24,16 @@ import {
   getSubscriptionDaysLeft,
   isSubscriptionActive,
 } from '../lib/utils';
-import type { MerchantOrder, OrderStatus, StoreProduct, WaOrder } from '../types';
+import type { MerchantOrder, OrderMessage, OrderStatus, StoreProduct, WaOrder } from '../types';
 import { DashboardShell, type DashTab } from '../components/DashboardShell';
 import { ProductFormModal, type ProductFormValues } from '../components/ProductFormModal';
 import { StoreSettingsEditor } from '../components/StoreSettingsEditor';
 import { OrderPipeline, getOrderTone } from '../components/OrderPipeline';
+import { OrderMessagesPanel } from '../components/OrderMessagesPanel';
 import {
   ConfirmDialog,
   EmptyState,
+  Modal,
   SafeImage,
   StatCell,
   StatusText,
@@ -56,12 +58,14 @@ export function PrivateStoreDashboard() {
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [orders, setOrders] = useState<MerchantOrder[]>([]);
   const [waOrders, setWaOrders] = useState<WaOrder[]>([]);
+  const [msgCounts, setMsgCounts] = useState<Record<string, number>>({});
 
   const [prodFilter, setProdFilter] = useState<'all' | 'active' | 'hidden' | 'out'>('all');
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<StoreProduct | null>(null);
   const [deleteProdTarget, setDeleteProdTarget] = useState<StoreProduct | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ order: MerchantOrder; status: 'cancelled' | 'returned' } | null>(null);
+  const [chatOrder, setChatOrder] = useState<MerchantOrder | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -89,6 +93,18 @@ export function PrivateStoreDashboard() {
         query(collection(db, 'waOrders'), where('sellerId', '==', user.uid), limit(30)),
         (snap) => setWaOrders(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WaOrder, 'id'>) }))),
         (e) => handleFirestoreError(e, OperationType.LIST, 'waOrders'),
+      ),
+      onSnapshot(
+        query(collection(db, 'orderMessages'), where('marketerId', '==', user.uid), limit(300)),
+        (snap) => {
+          const counts: Record<string, number> = {};
+          snap.docs.forEach((d) => {
+            const msg = d.data() as OrderMessage;
+            if (msg.orderNo) counts[msg.orderNo] = (counts[msg.orderNo] || 0) + 1;
+          });
+          setMsgCounts(counts);
+        },
+        () => {},
       ),
     ];
     return () => unsubs.forEach((u) => u());
@@ -323,6 +339,14 @@ export function PrivateStoreDashboard() {
                         <p className="text-sm font-bold text-[#111c1a] tabular-nums">{formatEGP(o.total)}</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setChatOrder(o)}
+                          className={`${(msgCounts[o.orderNo] || 0) > 0 ? btnPrimaryCls : btnSecondaryCls} py-1.5 px-3 text-xs`}
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>رسائل الإدارة ({msgCounts[o.orderNo] || 0})</span>
+                        </button>
                         {ORDER_FLOW[o.status].next ? (
                           <button type="button" onClick={() => void handleOrderTransition(o, ORDER_FLOW[o.status].next!)} className={`${btnPrimaryCls} py-1.5 px-3 text-xs`}>
                             {ORDER_STATUS_LABELS[ORDER_FLOW[o.status].next!]}
@@ -407,6 +431,34 @@ export function PrivateStoreDashboard() {
           setConfirmAction(null);
         }}
       />
+      <Modal
+        open={Boolean(chatOrder)}
+        onClose={() => setChatOrder(null)}
+        title={`الطلب ${chatOrder?.orderNo || ''} — رسائل الإدارة`}
+        maxWidth="max-w-lg"
+      >
+        {chatOrder && user ? (
+          <div className="space-y-4">
+            <div className="p-3 rounded-xl bg-[#fbfaf6] border border-[#efeae0] text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[#111c1a]">
+                  {chatOrder.productName} × {chatOrder.qty}
+                </span>
+                <StatusText label={ORDER_STATUS_LABELS[chatOrder.status]} tone={getOrderTone(chatOrder.status)} />
+              </div>
+              <p className="text-[#4b5d59]">
+                {chatOrder.customerName} · {chatOrder.governorate}
+              </p>
+            </div>
+            <OrderMessagesPanel
+              orderNo={chatOrder.orderNo}
+              marketerId={user.uid}
+              senderRole="marketer"
+              senderName={profile?.storeName || profile?.name || 'المتجر'}
+            />
+          </div>
+        ) : null}
+      </Modal>
     </DashboardShell>
   );
 }

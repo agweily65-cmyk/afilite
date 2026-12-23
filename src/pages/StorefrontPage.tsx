@@ -191,6 +191,7 @@ export function StorefrontPage({
           policies: raw.policies || raw.policiesText || '',
           whatsapp: raw.whatsapp || raw.whatsappNumber || '',
           waCountry: raw.waCountry || raw.whatsappCountry || 'EG',
+          waEnabled: raw.waEnabled !== false,
           waForm: Boolean(raw.waForm ?? raw.whatsappPreForm),
           subUntil: raw.subUntil || raw.subscriptionExpiresAt || '',
         };
@@ -518,11 +519,13 @@ export function StorefrontPage({
     });
   }, [activeProduct, isOwnProduct, totalQty, appliedCoupon, shipInfo.listPrice, finalShipFee, marketerEligible]);
 
-  // Private store WhatsApp helper
-  const waRawDigits = store?.storeMode === 'private' ? toLatinDigits(store.whatsapp || '').replace(/\D/g, '') : '';
-  const isPrivateWithWhatsapp =
-    store?.storeMode === 'private' && Boolean(waRawDigits) && isValidWhatsappDigits(waRawDigits);
-  const waTargetDigits = isPrivateWithWhatsapp
+  // Store WhatsApp helper (available for all marketers when enabled)
+  const waRawDigits = store ? toLatinDigits(store.whatsapp || '').replace(/\D/g, '') : '';
+  const hasWhatsappButton = Boolean(
+    store && store.waEnabled !== false && waRawDigits && isValidWhatsappDigits(waRawDigits),
+  );
+  const isPrivateWithWhatsapp = hasWhatsappButton && store?.storeMode === 'private';
+  const waTargetDigits = hasWhatsappButton
     ? waRawDigits.length >= 11 && !waRawDigits.startsWith('0')
       ? waRawDigits
       : normalizeWhatsappPhone(waRawDigits, store!.waCountry || 'EG')
@@ -1758,8 +1761,8 @@ export function StorefrontPage({
         </div>
       </footer>
 
-      {/* Floating WhatsApp button for private stores */}
-      {isPrivateWithWhatsapp ? (
+      {/* Floating WhatsApp button for marketer stores */}
+      {hasWhatsappButton ? (
         <button
           type="button"
           onClick={() => openDirectWhatsapp(subRoute.page === 'product' && Boolean(activeProduct))}

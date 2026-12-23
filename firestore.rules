@@ -59,7 +59,7 @@ service cloud.firestore {
         isAdmin() ||
         (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'storeName', 'logo', 'color', 'bio', 'about', 'policies',
-          'gallery', 'videos', 'shipMode', 'shipFee', 'whatsapp', 'waCountry', 'waForm', 'updatedAt'
+          'gallery', 'videos', 'shipMode', 'shipFee', 'whatsapp', 'waCountry', 'waForm', 'waEnabled', 'updatedAt'
         ])) ||
         (incoming().diff(existing()).affectedKeys().hasOnly(['visits']) && incoming().visits == existing().visits + 1) ||
         (incoming().diff(existing()).affectedKeys().hasOnly(['clicks']) && incoming().clicks == existing().clicks + 1)
@@ -131,7 +131,7 @@ service cloud.firestore {
 
     // Orders (full)
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().shippingId == request.auth.uid) || (isSignedIn() && existing().shippingId == '' && existing().merchantId == request.auth.uid));
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && (existing().shippingId == request.auth.uid || existing().marketerId == request.auth.uid)) || (isSignedIn() && existing().shippingId == '' && existing().merchantId == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && (resource.data.shippingId == request.auth.uid || resource.data.merchantId == request.auth.uid || resource.data.marketerId == request.auth.uid));
       allow create: if isValidId(orderId) && incoming().status == 'new';
       allow update: if isValidId(orderId) && (
@@ -236,6 +236,21 @@ service cloud.firestore {
       allow get, list: if true;
       allow create: if isValidId(guardId);
       allow update, delete: if isValidId(guardId);
+    }
+
+    // Order Messages between Admin and Marketer
+    match /orderMessages/{msgId} {
+      allow get: if isValidId(msgId) && (isAdmin() || (isSignedIn() && existing().marketerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.marketerId == request.auth.uid);
+      allow create: if isValidId(msgId) && isSignedIn() && strBound(incoming().text, 1, 1000)
+        && incoming().orderNo is string
+        && incoming().marketerId is string
+        && (
+          (isAdmin() && incoming().senderRole == 'admin' && incoming().senderId == request.auth.uid) ||
+          (incoming().senderRole == 'marketer' && incoming().marketerId == request.auth.uid && incoming().senderId == request.auth.uid)
+        );
+      allow update: if false;
+      allow delete: if isValidId(msgId) && isAdmin();
     }
   }
 }

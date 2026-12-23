@@ -62,6 +62,7 @@ export interface Profile {
   whatsapp: string;
   waCountry: string;
   waForm: boolean;
+  waEnabled?: boolean;
   // Backwards-compatible aliases
   subscriptionExpiresAt?: string;
   aboutText?: string;
@@ -379,5 +380,16 @@ export interface WaOrder {
   governorate: string;
   address: string;
   placedAt: string;
+  createdAt?: unknown;
+}
+
+export interface OrderMessage {
+  id: string;
+  orderNo: string;
+  marketerId: string;
+  senderRole: 'admin' | 'marketer';
+  senderName: string;
+  senderId: string;
+  text: string;
   createdAt?: unknown;
 }
