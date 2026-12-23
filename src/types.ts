@@ -26,6 +26,16 @@ export interface GlobalSettings {
   feePercent: number;
   minWithdraw: number;
   defaultShipFee: number;
+  siteName?: string;
+  siteLogo?: string;
+  brandColor?: string;
+  heroEyebrow?: string;
+  heroTitle?: string;
+  heroSubtitle?: string;
+  heroImage?: string;
+  footerText?: string;
+  supportWhatsapp?: string;
+  supportEmail?: string;
 }
 
 export interface Profile {

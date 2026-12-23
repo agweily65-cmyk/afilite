@@ -29,7 +29,7 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, getAuthErrorMessage, handleFirestoreError, OperationType } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import {
   COUNTRIES,
@@ -76,6 +76,7 @@ import type {
 } from '../types';
 import { OrderPipeline } from '../components/OrderPipeline';
 import { VideoEmbed } from '../components/VideoEmbed';
+import { EmailAuthModal } from '../components/EmailAuthModal';
 import {
   EmptyState,
   Field,
@@ -163,6 +164,7 @@ export function StorefrontPage({
   const [tracking, setTracking] = useState<TrackingDoc | null>(null);
   const [trackingSearched, setTrackingSearched] = useState(false);
   const [payingOnline, setPayingOnline] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     saveLastStore(marketerId);
@@ -346,10 +348,11 @@ export function StorefrontPage({
       root.style.setProperty('--brand-hover', darkenHex(store.color));
     }
     return () => {
-      root.style.setProperty('--brand', '#0d6e64');
-      root.style.setProperty('--brand-hover', '#09544c');
+      const siteBrand = settings.brandColor || '#0d6e64';
+      root.style.setProperty('--brand', siteBrand);
+      root.style.setProperty('--brand-hover', darkenHex(siteBrand));
     };
-  }, [store?.color]);
+  }, [store?.color, settings.brandColor]);
 
   const activeProduct = useMemo(() => {
     if (subRoute.page !== 'product') return null;
@@ -1668,14 +1671,25 @@ export function StorefrontPage({
                 {tracking.paymentMethod === 'online' && tracking.paymentStatus === 'awaiting' ? (
                   <div className="pt-2 space-y-2">
                     {!user ? (
-                      <button
-                        type="button"
-                        onClick={() => void signInWithGoogle()}
-                        className={`${btnSecondaryCls} w-full`}
-                      >
-                        <CreditCard className="w-4 h-4" />
-                        <span>سجّل الدخول لإتمام الدفع الإلكتروني</span>
-                      </button>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAuthModalOpen(true)}
+                          className={`${btnPrimaryCls} w-full`}
+                        >
+                          <CreditCard className="w-4 h-4" />
+                          <span>دخول بالبريد للدفع</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void signInWithGoogle().catch((err) => notify(getAuthErrorMessage(err), 'error'))
+                          }
+                          className={`${btnSecondaryCls} w-full`}
+                        >
+                          <span>الدخول عبر Google</span>
+                        </button>
+                      </div>
                     ) : (
                       <button
                         type="button"
@@ -1739,7 +1753,7 @@ export function StorefrontPage({
             © {new Date().getFullYear()} {store.storeName}
           </span>
           <a href="#/dash" className="hover:text-[#111c1a]">
-            بوابة شركاء Affiliate Hub
+            بوابة شركاء {settings.siteName || 'Affiliate Hub'}
           </a>
         </div>
       </footer>
@@ -1910,13 +1924,24 @@ export function StorefrontPage({
                   <span className="text-[#92400e] font-medium">
                     الدفع الإلكتروني يتطلب تسجيل الدخول لحفظ إيصال طلبك.
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => void signInWithGoogle()}
-                    className="font-bold text-[#0d6e64] underline"
-                  >
-                    تسجيل الدخول بحساب Google
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalOpen(true)}
+                      className="font-bold text-[#0d6e64] underline"
+                    >
+                      بالبريد وكلمة المرور
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void signInWithGoogle().catch((err) => notify(getAuthErrorMessage(err), 'error'))
+                      }
+                      className="font-bold text-[#0d6e64] underline"
+                    >
+                      أو عبر Google
+                    </button>
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -2151,6 +2176,8 @@ export function StorefrontPage({
           </div>
         ) : null}
       </Modal>
+
+      <EmailAuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   );
 }

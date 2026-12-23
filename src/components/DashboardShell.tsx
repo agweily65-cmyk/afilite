@@ -12,10 +12,12 @@ import {
   User,
   Layers,
   Settings,
+  Globe,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { ROLE_LABELS } from '../lib/constants';
 import { getStoreUrl } from '../lib/utils';
+import { SafeImage } from './ui';
 
 export interface DashTab {
   id: string;
@@ -47,6 +49,8 @@ function getTabIcon(id: string) {
       return User;
     case 'store':
       return Settings;
+    case 'site':
+      return Globe;
     default:
       return LayoutDashboard;
   }
@@ -67,15 +71,24 @@ export function DashboardShell({
   showStoreLink?: boolean;
   children: React.ReactNode;
 }) {
-  const { profile, signOut } = useAuth();
+  const { profile, settings, signOut } = useAuth();
+  const siteName = settings.siteName || 'Affiliate Hub';
+  const siteLogo = settings.siteLogo || '';
 
   return (
     <div className="min-h-screen bg-[#f6f4ee] flex flex-col md:flex-row">
       {/* Desktop / Tablet Sidebar (RTL Right Side) */}
       <aside className="hidden md:flex md:flex-col md:w-64 md:shrink-0 bg-white border-l border-[#e4ded0] sticky top-0 h-screen">
-        <div className="h-16 px-5 border-b border-[#efeae0] flex items-center justify-between">
-          <a href="#/dash" className="font-display text-xl font-extrabold text-[#0d6e64] whitespace-nowrap">
-            Affiliate Hub
+        <div className="h-16 px-5 border-b border-[#efeae0] flex items-center gap-2.5">
+          {siteLogo ? (
+            <SafeImage
+              src={siteLogo}
+              alt={siteName}
+              className="w-8 h-8 rounded-lg object-cover border border-[#e4ded0] shrink-0"
+            />
+          ) : null}
+          <a href="#/dash" className="font-display text-lg font-extrabold brand-text truncate">
+            {siteName}
           </a>
         </div>
 
@@ -96,7 +109,7 @@ export function DashboardShell({
                 onClick={() => onTabChange(tab.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#e7f3f1] text-[#0d6e64] font-bold'
+                    ? 'bg-[#e7f3f1] brand-text font-bold'
                     : 'text-[#4b5d59] hover:bg-[#f6f4ee] hover:text-[#111c1a]'
                 }`}
               >
@@ -132,8 +145,15 @@ export function DashboardShell({
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header */}
         <header className="md:hidden sticky top-0 z-30 bg-white border-b border-[#e4ded0] h-14 px-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <span className="font-display text-lg font-extrabold text-[#0d6e64] whitespace-nowrap">Affiliate Hub</span>
+          <div className="flex items-center gap-2 min-w-0">
+            {siteLogo ? (
+              <SafeImage
+                src={siteLogo}
+                alt={siteName}
+                className="w-7 h-7 rounded-lg object-cover border border-[#e4ded0] shrink-0"
+              />
+            ) : null}
+            <span className="font-display text-base font-extrabold brand-text truncate">{siteName}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {showStoreLink && profile ? (
@@ -161,7 +181,7 @@ export function DashboardShell({
         </main>
 
         {/* Mobile Bottom Navigation */}
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#e4ded0] flex items-center justify-around h-16 px-1">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#e4ded0] flex items-center justify-around h-16 px-1 overflow-x-auto gap-0.5">
           {tabs.map((tab) => {
             const active = tab.id === activeTab;
             const Icon = getTabIcon(tab.id);
@@ -170,8 +190,8 @@ export function DashboardShell({
                 key={tab.id}
                 type="button"
                 onClick={() => onTabChange(tab.id)}
-                className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium whitespace-nowrap ${
-                  active ? 'text-[#0d6e64] font-bold' : 'text-[#6e7f7b]'
+                className={`min-w-[58px] flex-1 flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium whitespace-nowrap ${
+                  active ? 'brand-text font-bold' : 'text-[#6e7f7b]'
                 }`}
               >
                 <Icon className="w-5 h-5" />

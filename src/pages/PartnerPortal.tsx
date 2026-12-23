@@ -10,9 +10,10 @@ import {
   Clock,
   ShieldAlert,
   Ban,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, getAuthErrorMessage, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   COUNTRIES,
   HERO_IMAGE,
@@ -22,6 +23,8 @@ import {
   validatePhoneByCountry,
 } from '../lib/constants';
 import type { UserRole } from '../types';
+import { buildWhatsappUrl } from '../lib/utils';
+import { EmailAuthModal } from '../components/EmailAuthModal';
 import { Field, SafeImage, btnPrimaryCls, btnSecondaryCls, inputCls, useToast } from '../components/ui';
 
 const ROLE_CARDS: { role: Exclude<UserRole, 'admin'>; title: string; desc: string; points: string[]; icon: typeof Store }[] = [
@@ -49,16 +52,31 @@ const ROLE_CARDS: { role: Exclude<UserRole, 'admin'>; title: string; desc: strin
 ];
 
 export function PartnerLanding() {
-  const { signInWithGoogle } = useAuth();
+  const { signInWithGoogle, settings } = useAuth();
   const { notify } = useToast();
   const [loading, setLoading] = useState(false);
+  const [authModal, setAuthModal] = useState<{ open: boolean; mode: 'login' | 'signup' }>({
+    open: false,
+    mode: 'login',
+  });
 
-  const handleLogin = async () => {
+  const siteName = settings.siteName || 'Affiliate Hub';
+  const siteLogo = settings.siteLogo || '';
+  const heroEyebrow = settings.heroEyebrow || 'سوق التسويق بالعمولة العربي';
+  const heroTitle = settings.heroTitle || 'منصة واحدة تجمع التجار والمسوّقين وشركات الشحن';
+  const heroSubtitle =
+    settings.heroSubtitle ||
+    'ابدأ كمسوّق بمتجر جاهز باسمك، أو كتاجر يعرض منتجاته لآلاف العملاء، أو كشركة شحن تدير التوصيل عبر محافظات مصر الـ 27 بدقة ووضوح.';
+  const heroImg = settings.heroImage || HERO_IMAGE;
+  const footerText = settings.footerText || `${siteName} — سوق التسويق بالعمولة`;
+
+  const handleGoogleLogin = async () => {
     setLoading(true);
     try {
       await signInWithGoogle();
-    } catch {
-      notify('تعذر تسجيل الدخول عبر Google. يرجى المحاولة مرة أخرى.', 'error');
+    } catch (err) {
+      console.error('Google sign-in failed:', err);
+      notify(getAuthErrorMessage(err), 'error');
     } finally {
       setLoading(false);
     }
@@ -67,41 +85,72 @@ export function PartnerLanding() {
   return (
     <div className="min-h-screen bg-[#f6f4ee] flex flex-col">
       <header className="w-full border-b border-[#e4ded0] bg-white">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-8">
-          <a href="#/dash" className="font-display text-xl font-extrabold tracking-tight text-[#0d6e64] whitespace-nowrap shrink-0">
-            Affiliate Hub
+        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4 sm:gap-8">
+          <a href="#/dash" className="flex items-center gap-2.5 min-w-0 shrink-0">
+            {siteLogo ? (
+              <SafeImage src={siteLogo} alt={siteName} className="w-9 h-9 rounded-xl object-cover border border-[#e4ded0]" />
+            ) : null}
+            <span className="font-display text-xl font-extrabold tracking-tight brand-text whitespace-nowrap">
+              {siteName}
+            </span>
           </a>
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#4b5d59]">
             <a href="#roles" className="hover:text-[#111c1a] whitespace-nowrap shrink-0">الأدوار</a>
             <a href="#how" className="hover:text-[#111c1a] whitespace-nowrap shrink-0">كيف تعمل المنصة</a>
           </nav>
-          <button type="button" disabled={loading} onClick={handleLogin} className={btnPrimaryCls}>
-            {loading ? 'جارٍ الدخول...' : 'تسجيل الدخول'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setAuthModal({ open: true, mode: 'login' })}
+              className={btnPrimaryCls}
+            >
+              تسجيل الدخول
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-5 py-10 md:py-16 space-y-16">
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
           <div className="flex flex-col justify-center space-y-6">
-            <p className="text-xs font-semibold text-[#0d6e64]">سوق التسويق بالعمولة العربي</p>
+            <p className="text-xs font-semibold brand-text">{heroEyebrow}</p>
             <h1 className="text-3xl sm:text-5xl font-extrabold text-[#111c1a] leading-[1.2]">
-              منصة واحدة تجمع التجار والمسوّقين وشركات الشحن
+              {heroTitle}
             </h1>
             <p className="text-base text-[#4b5d59] leading-relaxed max-w-xl">
-              ابدأ كمسوّق بمتجر جاهز باسمك، أو كتاجر يعرض منتجاته لآلاف العملاء، أو كشركة شحن تدير التوصيل عبر محافظات مصر الـ 27 بدقة ووضوح.
+              {heroSubtitle}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button type="button" disabled={loading} onClick={handleLogin} className={`${btnPrimaryCls} px-6 py-3 text-base`}>
-                {loading ? 'جارٍ تسجيل الدخول...' : 'تسجيل الدخول / إنشاء حساب'}
+              <button
+                type="button"
+                onClick={() => setAuthModal({ open: true, mode: 'login' })}
+                className={`${btnPrimaryCls} px-6 py-3 text-base`}
+              >
+                <Mail className="w-4 h-4" />
+                <span>الدخول بالبريد وكلمة المرور</span>
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleGoogleLogin}
+                className={`${btnSecondaryCls} px-6 py-3 text-base font-semibold`}
+              >
+                {loading ? 'جارٍ تسجيل الدخول...' : 'الدخول بحساب Google'}
               </button>
             </div>
-            <p className="text-xs text-[#6e7f7b]">
-              الدخول للشركاء والإدارة عبر Google · العميل يطلب مباشرة بدون حساب.
-            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6e7f7b]">
+              <button
+                type="button"
+                onClick={() => setAuthModal({ open: true, mode: 'signup' })}
+                className="font-bold brand-text hover:underline"
+              >
+                ليس لديك حساب؟ إنشاء حساب جديد
+              </button>
+              <span>· العميل يطلب مباشرة بدون حساب.</span>
+            </div>
           </div>
           <div className="rounded-2xl overflow-hidden border border-[#e4ded0] bg-[#ebe6da] min-h-[300px]">
-            <SafeImage src={HERO_IMAGE} alt="Affiliate Hub" eager className="w-full h-full object-cover" />
+            <SafeImage src={heroImg} alt={siteName} eager className="w-full h-full object-cover" />
           </div>
         </section>
 
@@ -130,7 +179,11 @@ export function PartnerLanding() {
                       ))}
                     </ul>
                   </div>
-                  <button type="button" onClick={handleLogin} className={`${btnSecondaryCls} w-full`}>
+                  <button
+                    type="button"
+                    onClick={() => setAuthModal({ open: true, mode: 'signup' })}
+                    className={`${btnSecondaryCls} w-full`}
+                  >
                     ابدأ كـ {card.title}
                   </button>
                 </div>
@@ -159,11 +212,34 @@ export function PartnerLanding() {
       </main>
 
       <footer className="border-t border-[#e4ded0] bg-white py-5">
-        <div className="max-w-6xl mx-auto px-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6e7f7b]">
-          <span>Affiliate Hub — سوق التسويق بالعمولة</span>
-          <span>العملة المعتمدة: الجنيه المصري (ج.م)</span>
+        <div className="max-w-6xl mx-auto px-5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#6e7f7b]">
+          <span>{footerText}</span>
+          <div className="flex flex-wrap items-center gap-4">
+            {settings.supportWhatsapp ? (
+              <a
+                href={buildWhatsappUrl(settings.supportWhatsapp, `مرحباً، أحتاج دعماً في ${siteName}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold brand-text hover:underline"
+              >
+                واتساب الدعم
+              </a>
+            ) : null}
+            {settings.supportEmail ? (
+              <a href={`mailto:${settings.supportEmail}`} className="hover:text-[#111c1a]" dir="ltr">
+                {settings.supportEmail}
+              </a>
+            ) : null}
+            <span>العملة المعتمدة: الجنيه المصري (ج.م)</span>
+          </div>
         </div>
       </footer>
+
+      <EmailAuthModal
+        open={authModal.open}
+        initialMode={authModal.mode}
+        onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

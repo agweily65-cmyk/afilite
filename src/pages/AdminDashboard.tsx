@@ -71,6 +71,8 @@ import { DashboardShell, type DashTab } from '../components/DashboardShell';
 import { SalesChart } from '../components/SalesChart';
 import { OrderPipeline, getOrderTone } from '../components/OrderPipeline';
 import { StoreSettingsEditor } from '../components/StoreSettingsEditor';
+import { AdminProductsTab } from '../components/AdminProductsTab';
+import { AdminSiteSettingsTab } from '../components/AdminSiteSettingsTab';
 import {
   ConfirmDialog,
   EmptyState,
@@ -88,9 +90,11 @@ import {
 const ADMIN_TABS: DashTab[] = [
   { id: 'overview', label: 'لوحة التحكم' },
   { id: 'approvals', label: 'الموافقات' },
+  { id: 'products', label: 'المنتجات' },
   { id: 'orders', label: 'الطلبات' },
   { id: 'stores', label: 'المتاجر' },
   { id: 'finance', label: 'المالية' },
+  { id: 'site', label: 'الموقع' },
 ];
 
 export function AdminDashboard() {
@@ -527,7 +531,7 @@ export function AdminDashboard() {
                 <Copy className="w-4 h-4" />
                 <span>نسخ الرابط</span>
               </button>
-              <a href={buildWhatsappUrl('', `انضم كشريك في Affiliate Hub:\n${signupUrl}`)} target="_blank" rel="noopener noreferrer" className={btnPrimaryCls}>
+              <a href={buildWhatsappUrl('', `انضم كشريك في ${settings.siteName || 'Affiliate Hub'}:\n${signupUrl}`)} target="_blank" rel="noopener noreferrer" className={btnPrimaryCls}>
                 <MessageCircle className="w-4 h-4" />
                 <span>مشاركة واتساب</span>
               </a>
@@ -1004,6 +1008,16 @@ export function AdminDashboard() {
         </div>
       ) : null}
 
+      {tab === 'products' ? (
+        <AdminProductsTab
+          catalogProducts={products}
+          profiles={profiles}
+          onBlockMarketers={(prod) => setBlockingProduct(prod)}
+        />
+      ) : null}
+
+      {tab === 'site' ? <AdminSiteSettingsTab /> : null}
+
       {/* Order Details */}
       <Modal open={Boolean(selectedOrder)} onClose={() => setSelectedOrder(null)} title={`تفاصيل الطلب ${selectedOrder?.orderNo || ''}`}>
         {selectedOrder ? (
@@ -1085,9 +1099,21 @@ export function AdminDashboard() {
                 <p className="font-semibold text-sm">{prod.name}</p>
                 <p className="text-xs text-[#6e7f7b] tabular-nums">{formatEGP(prod.salePrice)} · المخزون: {prod.stock}</p>
               </div>
-              <button type="button" onClick={() => setBlockingProduct(prod)} className={`${btnSecondaryCls} py-1 px-3 text-xs`}>
-                المسوّقون ({prod.blockedMarketers?.length || 0})
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMerchantProductsModal(null);
+                    setTab('products');
+                  }}
+                  className={`${btnSecondaryCls} py-1 px-3 text-xs`}
+                >
+                  تعديل كامل
+                </button>
+                <button type="button" onClick={() => setBlockingProduct(prod)} className={`${btnSecondaryCls} py-1 px-3 text-xs`}>
+                  المسوّقون ({prod.blockedMarketers?.length || 0})
+                </button>
+              </div>
             </div>
           ))}
         </div>
