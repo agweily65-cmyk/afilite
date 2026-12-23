@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { sendEmailVerification } from 'firebase/auth';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
@@ -246,7 +246,7 @@ export function PartnerLanding() {
 }
 
 export function PartnerRegistration() {
-  const { user, settings, signOut } = useAuth();
+  const { user, emailVerified, refreshUser, settings, signOut } = useAuth();
   const { notify } = useToast();
   const [step, setStep] = useState<'role' | 'form' | 'otp'>('role');
   const [role, setRole] = useState<Exclude<UserRole, 'admin'>>('marketer');
@@ -259,11 +259,62 @@ export function PartnerRegistration() {
   const [previewOtp, setPreviewOtp] = useState('');
   const [sending, setSending] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingLink, setVerifyingLink] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const selectedCountry = COUNTRIES.find((c) => c.code === countryCode) || COUNTRIES[0];
   const isSameVerifiedEmail = Boolean(
-    user?.emailVerified && user.email && user.email.toLowerCase() === email.trim().toLowerCase(),
+    emailVerified && user?.email && user.email.toLowerCase() === email.trim().toLowerCase(),
   );
+
+  // Cooldown timer for resending Firebase verification email
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  // Automatically check verification when returning from inbox tab
+  useEffect(() => {
+    if (!user || emailVerified) return;
+    const onFocus = () => {
+      void refreshUser().then((ok) => {
+        if (ok) notify('تم تأكيد بريدك الإلكتروني بنجاح!');
+      });
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [user, emailVerified, refreshUser, notify]);
+
+  const handleResendVerificationLink = async () => {
+    if (!user || resendCooldown > 0) return;
+    setSending(true);
+    try {
+      await sendEmailVerification(user);
+      setResendCooldown(60);
+      notify('تم إرسال رابط التأكيد إلى بريدك الإلكتروني — افحص صندوق الوارد والرسائل غير المرغوب فيها');
+    } catch (err) {
+      notify(getAuthErrorMessage(err), 'error');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleCheckVerified = async () => {
+    setVerifyingLink(true);
+    try {
+      const ok = await refreshUser();
+      if (ok) {
+        notify('تم تأكيد بريدك الإلكتروني بنجاح! يمكنك الآن إكمال التسجيل.');
+      } else {
+        notify('لم يتم تأكيد البريد بعد. اضغط على الرابط المرسل لبريدك ثم حاول مجدداً.', 'info');
+      }
+    } catch {
+      notify('تعذر التحقق من حالة البريد حالياً. حاول مرة أخرى.', 'error');
+    } finally {
+      setVerifyingLink(false);
+    }
+  };
 
   const savePartnerProfile = async (verifiedFlag: boolean) => {
     if (!user) return;
@@ -355,13 +406,12 @@ export function PartnerRegistration() {
       const isJsonApi = Boolean(res && contentType.includes('application/json'));
 
       if (!isJsonApi) {
-        // Static hosting (e.g. Cloudflare Workers/Pages) without /api/otp backend:
-        // Send Firebase verification link if possible and save partner request as pending.
-        if (!user.emailVerified && user.email) {
-          await sendEmailVerification(user).catch(() => {});
-        }
-        await savePartnerProfile(Boolean(user.emailVerified));
-        notify('تم استلام طلب التسجيل بنجاح وهو الآن قيد مراجعة الإدارة');
+        // Real verification enforced: without OTP server API (e.g. static Cloudflare hosting),
+        // require the user to verify and use their Firebase account email directly.
+        notify(
+          `لتفعيل تأكيد البريد الحقيقي، يرجى استخدام بريد حسابك المؤكد (${user?.email || ''}) أو تسجيل الدخول بالبريد الجديد وتأكيده.`,
+          'error',
+        );
         return;
       }
 
@@ -424,7 +474,49 @@ export function PartnerRegistration() {
           </button>
         </div>
 
-        {step === 'role' ? (
+        {!emailVerified ? (
+          <div className="bg-white border border-[#e4ded0] rounded-2xl p-6 md:p-8 max-w-lg mx-auto text-center space-y-5">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#e7f3f1] text-[#0d6e64] flex items-center justify-center">
+              <Mail className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-extrabold text-[#111c1a]">تأكيد البريد الإلكتروني مطلوب</h2>
+              <p className="text-sm text-[#4b5d59] leading-relaxed">
+                أرسلنا رابط تأكيد حقيقي إلى بريدك الإلكتروني:
+                <br />
+                <strong dir="ltr" className="text-[#111c1a] font-mono">{user?.email}</strong>
+              </p>
+              <p className="text-xs text-[#6e7f7b]">
+                افتح رسالة التأكيد واضغط على الرابط (افحص مجلد الرسائل غير المرغوب فيها Spam إن لم تجدها)، ثم اضغط «تحققت من بريدي».
+              </p>
+            </div>
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                disabled={verifyingLink}
+                onClick={() => void handleCheckVerified()}
+                className={`${btnPrimaryCls} w-full py-3`}
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{verifyingLink ? 'جارٍ التحقق...' : 'تحققت من بريدي — متابعة'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={sending || resendCooldown > 0}
+                onClick={() => void handleResendVerificationLink()}
+                className={`${btnSecondaryCls} w-full py-2.5 text-sm`}
+              >
+                {sending
+                  ? 'جارٍ الإرسال...'
+                  : resendCooldown > 0
+                    ? `إعادة إرسال الرابط بعد ${resendCooldown} ثانية`
+                    : 'إعادة إرسال رابط التأكيد'}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {emailVerified && step === 'role' ? (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {ROLE_CARDS.map((card) => {
@@ -466,7 +558,7 @@ export function PartnerRegistration() {
           </div>
         ) : null}
 
-        {step === 'form' ? (
+        {emailVerified && step === 'form' ? (
           <form onSubmit={handleSendOtp} className="bg-white border border-[#e4ded0] rounded-2xl p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-[#efeae0] pb-3">
               <h2 className="text-lg font-bold text-[#111c1a]">بيانات حساب {ROLE_LABELS[role]}</h2>
@@ -539,7 +631,7 @@ export function PartnerRegistration() {
           </form>
         ) : null}
 
-        {step === 'otp' ? (
+        {emailVerified && step === 'otp' ? (
           <form onSubmit={handleVerifyAndRegister} className="bg-white border border-[#e4ded0] rounded-2xl p-6 space-y-5 max-w-md mx-auto">
             <div>
               <h2 className="text-lg font-bold text-[#111c1a]">تأكيد البريد الإلكتروني</h2>

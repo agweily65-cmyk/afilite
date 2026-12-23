@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
+  reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -52,6 +53,7 @@ function darkenHexLocal(hex: string): string {
 
 interface AuthContextValue {
   user: User | null;
+  emailVerified: boolean;
   authReady: boolean;
   profile: Profile | null;
   profileLoading: boolean;
@@ -61,6 +63,7 @@ interface AuthContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, name?: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  refreshUser: () => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -68,6 +71,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -182,6 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
+      setEmailVerified(Boolean(u?.emailVerified));
       setAuthReady(true);
       if (!u) {
         setProfile(null);
@@ -252,17 +257,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await sendPasswordResetEmail(auth, email.trim());
   }, []);
 
+  const refreshUser = useCallback(async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) {
+      setEmailVerified(false);
+      return false;
+    }
+    await reload(current);
+    const verified = Boolean(auth.currentUser?.emailVerified);
+    setEmailVerified(verified);
+    if (verified && auth.currentUser) {
+      await auth.currentUser.getIdToken(true).catch(() => {});
+      if (auth.currentUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+        await ensureAdminBootstrap(auth.currentUser);
+      }
+    }
+    return verified;
+  }, [ensureAdminBootstrap]);
+
   const signOut = useCallback(async () => {
     await fbSignOut(auth);
   }, []);
 
   const isAdminEmail =
-    Boolean(user?.emailVerified) && user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+    emailVerified && user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        emailVerified,
         authReady,
         profile,
         profileLoading,
@@ -272,6 +296,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithEmail,
         registerWithEmail,
         resetPassword,
+        refreshUser,
         signOut,
       }}
     >
