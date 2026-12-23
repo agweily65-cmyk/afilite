@@ -53,6 +53,7 @@ import {
   getYesterdayIso,
 } from '../lib/utils';
 import type {
+  AccountStatus,
   CatalogProduct,
   Commission,
   CommissionStatus,
@@ -65,6 +66,7 @@ import type {
   Profile,
   ShippingFee,
   StoreProduct,
+  UserRole,
   Withdrawal,
   WithdrawalStatus,
 } from '../types';
@@ -73,6 +75,7 @@ import { SalesChart } from '../components/SalesChart';
 import { OrderPipeline, getOrderTone } from '../components/OrderPipeline';
 import { OrderMessagesPanel } from '../components/OrderMessagesPanel';
 import { StoreSettingsEditor } from '../components/StoreSettingsEditor';
+import { AdminAccountsTab } from '../components/AdminAccountsTab';
 import { AdminProductsTab } from '../components/AdminProductsTab';
 import { AdminSiteSettingsTab } from '../components/AdminSiteSettingsTab';
 import {
@@ -92,6 +95,7 @@ import {
 const ADMIN_TABS: DashTab[] = [
   { id: 'overview', label: 'لوحة التحكم' },
   { id: 'approvals', label: 'الموافقات' },
+  { id: 'accounts', label: 'الحسابات' },
   { id: 'products', label: 'المنتجات' },
   { id: 'orders', label: 'الطلبات' },
   { id: 'stores', label: 'المتاجر' },
@@ -100,7 +104,7 @@ const ADMIN_TABS: DashTab[] = [
 ];
 
 export function AdminDashboard() {
-  const { settings } = useAuth();
+  const { user, settings } = useAuth();
   const { notify } = useToast();
   const [tab, setTab] = useState('overview');
 
@@ -269,10 +273,20 @@ export function AdminDashboard() {
       .filter((p) => (!q ? true : p.name.toLowerCase().includes(q) || p.storeName.toLowerCase().includes(q)));
   }, [profiles, storeRoleFilter, storeSearch]);
 
-  const handleProfileStatus = async (uid: string, status: 'approved' | 'rejected' | 'blocked') => {
+  const handleProfileStatus = async (uid: string, status: AccountStatus) => {
     try {
       await updateDoc(doc(db, 'profiles', uid), { status, updatedAt: serverTimestamp() });
       notify('تم تحديث حالة الحساب');
+    } catch (e) {
+      handleFirestoreError(e, OperationType.UPDATE, `profiles/${uid}`);
+    }
+  };
+
+  const handleProfileRole = async (uid: string, role: UserRole) => {
+    try {
+      await updateDoc(doc(db, 'profiles', uid), { role, updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, 'partnerContacts', uid), { role, updatedAt: serverTimestamp() }).catch(() => {});
+      notify('تم تغيير دور الحساب');
     } catch (e) {
       handleFirestoreError(e, OperationType.UPDATE, `profiles/${uid}`);
     }
@@ -1025,6 +1039,23 @@ export function AdminDashboard() {
         </div>
       ) : null}
 
+      {tab === 'accounts' ? (
+        <AdminAccountsTab
+          profiles={profiles}
+          contacts={contacts}
+          currentAdminUid={user?.uid}
+          onUpdateStatus={handleProfileStatus}
+          onUpdateRole={handleProfileRole}
+          onToggleStoreMode={handleToggleStoreMode}
+          onEditProfile={(p) => setEditingProfile(p)}
+          onOpenSubscription={(p) => {
+            setSubModalProfile(p);
+            setSubManualDate(p.subUntil || '');
+          }}
+          onDeleteProfile={(p) => setDeleteProfileTarget(p)}
+        />
+      ) : null}
+
       {tab === 'products' ? (
         <AdminProductsTab
           catalogProducts={products}
@@ -1231,9 +1262,11 @@ export function AdminDashboard() {
         onCancel={() => setDeleteProfileTarget(null)}
         onConfirm={async () => {
           if (!deleteProfileTarget) return;
-          await deleteDoc(doc(db, 'profiles', deleteProfileTarget.uid));
+          const uid = deleteProfileTarget.uid;
+          await deleteDoc(doc(db, 'profiles', uid));
+          await deleteDoc(doc(db, 'partnerContacts', uid)).catch(() => {});
           setDeleteProfileTarget(null);
-          notify('تم حذف الملف');
+          notify('تم حذف الحساب');
         }}
       />
     </DashboardShell>

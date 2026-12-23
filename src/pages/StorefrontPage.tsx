@@ -1751,13 +1751,10 @@ export function StorefrontPage({
       </main>
 
       <footer className="border-t border-[#e4ded0] bg-white py-5 px-4">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs text-[#6e7f7b]">
+        <div className="max-w-6xl mx-auto flex items-center justify-center text-xs text-[#6e7f7b] text-center">
           <span>
-            © {new Date().getFullYear()} {store.storeName}
+            جميع الحقوق محفوظة © {new Date().getFullYear()} {store.storeName}
           </span>
-          <a href="#/dash" className="hover:text-[#111c1a]">
-            بوابة شركاء {settings.siteName || 'Affiliate Hub'}
-          </a>
         </div>
       </footer>
 
