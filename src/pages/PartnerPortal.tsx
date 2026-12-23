@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { sendEmailVerification } from 'firebase/auth';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
   Store,
@@ -245,7 +246,7 @@ export function PartnerLanding() {
 }
 
 export function PartnerRegistration() {
-  const { user, signOut } = useAuth();
+  const { user, settings, signOut } = useAuth();
   const { notify } = useToast();
   const [step, setStep] = useState<'role' | 'form' | 'otp'>('role');
   const [role, setRole] = useState<Exclude<UserRole, 'admin'>>('marketer');
@@ -260,9 +261,59 @@ export function PartnerRegistration() {
   const [submitting, setSubmitting] = useState(false);
 
   const selectedCountry = COUNTRIES.find((c) => c.code === countryCode) || COUNTRIES[0];
+  const isSameVerifiedEmail = Boolean(
+    user?.emailVerified && user.email && user.email.toLowerCase() === email.trim().toLowerCase(),
+  );
+
+  const savePartnerProfile = async (verifiedFlag: boolean) => {
+    if (!user) return;
+    const storedPhone = formatPhoneForStorage(phone, countryCode);
+    const finalStoreName = role === 'shipping' ? name.trim() : storeName.trim();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'partnerContacts', user.uid), {
+      uid: user.uid,
+      userId: user.uid,
+      name: name.trim(),
+      phone: storedPhone,
+      countryCode,
+      email: email.trim().toLowerCase(),
+      emailVerified: verifiedFlag,
+      role,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'profiles', user.uid), {
+      uid: user.uid,
+      userId: user.uid,
+      role,
+      status: 'pending',
+      name: name.trim(),
+      storeName: finalStoreName,
+      bio: '',
+      color: settings.brandColor || '#0d6e64',
+      logo: '',
+      visits: 0,
+      clicks: 0,
+      storeMode: 'affiliate',
+      subUntil: '',
+      about: '',
+      policies: '',
+      gallery: [],
+      videos: [],
+      shipMode: 'platform',
+      shipFee: 0,
+      whatsapp: '',
+      waCountry: countryCode,
+      waForm: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  };
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return;
     if (name.trim().length < 2) {
       notify('يرجى إدخال الاسم الكامل', 'error');
       return;
@@ -282,21 +333,48 @@ export function PartnerRegistration() {
 
     setSending(true);
     try {
-      const res = await fetch('/api/otp/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      // If email is already verified via Google/Firebase Auth, complete registration directly.
+      if (isSameVerifiedEmail) {
+        await savePartnerProfile(true);
+        notify('تم إرسال طلب التسجيل بنجاح وهو الآن قيد المراجعة');
+        return;
+      }
+
+      let res: Response | null = null;
+      try {
+        res = await fetch('/api/otp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+      } catch {
+        res = null;
+      }
+
+      const contentType = res?.headers.get('content-type') || '';
+      const isJsonApi = Boolean(res && contentType.includes('application/json'));
+
+      if (!isJsonApi) {
+        // Static hosting (e.g. Cloudflare Workers/Pages) without /api/otp backend:
+        // Send Firebase verification link if possible and save partner request as pending.
+        if (!user.emailVerified && user.email) {
+          await sendEmailVerification(user).catch(() => {});
+        }
+        await savePartnerProfile(Boolean(user.emailVerified));
+        notify('تم استلام طلب التسجيل بنجاح وهو الآن قيد مراجعة الإدارة');
+        return;
+      }
+
+      const data = await res!.json();
+      if (!res!.ok) {
         notify(data.error || 'تعذر إرسال كود التأكيد', 'error');
         return;
       }
       setPreviewOtp(data.previewCode || '');
       setStep('otp');
       notify('تم إرسال كود التأكيد (صالح لمدة 10 دقائق)');
-    } catch {
-      notify('تعذر الاتصال بالخادم لإرسال الكود', 'error');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `profiles/${user.uid}`);
     } finally {
       setSending(false);
     }
@@ -323,48 +401,7 @@ export function PartnerRegistration() {
         return;
       }
 
-      const storedPhone = formatPhoneForStorage(phone, countryCode);
-      const finalStoreName = role === 'shipping' ? name.trim() : storeName.trim();
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'partnerContacts', user.uid), {
-        uid: user.uid,
-        userId: user.uid,
-        name: name.trim(),
-        phone: storedPhone,
-        countryCode,
-        email: email.trim().toLowerCase(),
-        emailVerified: true,
-        role,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'profiles', user.uid), {
-        uid: user.uid,
-        userId: user.uid,
-        role,
-        status: 'pending',
-        name: name.trim(),
-        storeName: finalStoreName,
-        bio: '',
-        color: '#0d6e64',
-        logo: '',
-        visits: 0,
-        clicks: 0,
-        storeMode: 'affiliate',
-        subUntil: '',
-        about: '',
-        policies: '',
-        gallery: [],
-        videos: [],
-        shipMode: 'platform',
-        shipFee: 0,
-        whatsapp: '',
-        waCountry: countryCode,
-        waForm: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
+      await savePartnerProfile(true);
       notify('تم إرسال طلب التسجيل بنجاح وهو الآن قيد المراجعة');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `profiles/${user.uid}`);
@@ -379,7 +416,7 @@ export function PartnerRegistration() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-[#111c1a]">إكمال تسجيل الشريك</h1>
-            <p className="text-sm text-[#4b5d59] mt-0.5">أنشئ ملفك في Affiliate Hub لتفعيل حسابك من الإدارة.</p>
+            <p className="text-sm text-[#4b5d59] mt-0.5">أنشئ ملفك في {settings.siteName || 'Affiliate Hub'} لتفعيل حسابك من الإدارة.</p>
           </div>
           <button type="button" onClick={() => void signOut()} className={btnSecondaryCls}>
             <LogOut className="w-4 h-4" />
@@ -479,13 +516,24 @@ export function PartnerRegistration() {
               </div>
             </div>
 
-            <Field label="البريد الإلكتروني" hint="سنرسل كود تأكيد من 6 أرقام صالح لمدة 10 دقائق.">
+            <Field
+              label="البريد الإلكتروني"
+              hint={
+                isSameVerifiedEmail
+                  ? 'هذا البريد مؤكد بالفعل عبر حسابك، يمكنك إكمال التسجيل مباشرة.'
+                  : 'سيتم تأكيد بريدك الإلكتروني عند إرسال الطلب.'
+              }
+            >
               <input type="email" required dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} className={`${inputCls} text-left`} />
             </Field>
 
             <div className="flex justify-end pt-2">
               <button type="submit" disabled={sending} className={btnPrimaryCls}>
-                {sending ? 'جارٍ إرسال الكود...' : 'إرسال كود التأكيد'}
+                {sending
+                  ? 'جارٍ الإرسال...'
+                  : isSameVerifiedEmail
+                    ? 'إرسال طلب التسجيل'
+                    : 'متابعة وتأكيد البريد'}
               </button>
             </div>
           </form>
