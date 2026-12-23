@@ -193,6 +193,7 @@ export function StorefrontPage({
           waCountry: raw.waCountry || raw.whatsappCountry || 'EG',
           waEnabled: raw.waEnabled !== false,
           waForm: Boolean(raw.waForm ?? raw.whatsappPreForm),
+          banner: raw.banner || '',
           subUntil: raw.subUntil || raw.subscriptionExpiresAt || '',
         };
 
@@ -1119,28 +1120,40 @@ export function StorefrontPage({
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 md:py-10 space-y-8 pb-24">
         {subRoute.page === 'home' ? (
           <>
-            <section className="bg-white border border-[#e4ded0] rounded-2xl p-6 md:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div className="flex items-center gap-4 min-w-0">
-                {store.logo ? (
+            <section className="bg-white border border-[#e4ded0] rounded-2xl overflow-hidden">
+              {store.banner ? (
+                <div className="w-full aspect-[3/1] sm:h-56 md:h-64 bg-[#efeae0] overflow-hidden border-b border-[#efeae0]">
                   <SafeImage
-                    src={store.logo}
-                    alt={store.storeName}
-                    className="w-16 h-16 rounded-2xl object-cover border border-[#e4ded0] shrink-0"
+                    src={store.banner}
+                    alt={`بنر ${store.storeName}`}
+                    eager
+                    className="w-full h-full object-cover"
                   />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl brand-bg text-white flex items-center justify-center font-display text-2xl font-extrabold shrink-0">
-                    {store.storeName.slice(0, 1)}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <h1 className="text-2xl md:text-3xl font-extrabold text-[#111c1a]">{store.storeName}</h1>
-                  {store.bio ? <p className="text-sm text-[#4b5d59] mt-1 max-w-xl">{store.bio}</p> : null}
                 </div>
+              ) : null}
+              <div className="p-6 md:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                <div className="flex items-center gap-4 min-w-0">
+                  {store.logo ? (
+                    <SafeImage
+                      src={store.logo}
+                      alt={store.storeName}
+                      className="w-16 h-16 rounded-2xl object-cover border border-[#e4ded0] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-2xl brand-bg text-white flex items-center justify-center font-display text-2xl font-extrabold shrink-0">
+                      {store.storeName.slice(0, 1)}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h1 className="text-2xl md:text-3xl font-extrabold text-[#111c1a]">{store.storeName}</h1>
+                    {store.bio ? <p className="text-sm text-[#4b5d59] mt-1 max-w-xl">{store.bio}</p> : null}
+                  </div>
+                </div>
+                <a href={getStoreUrl(marketerId, 'track')} className={`${btnSecondaryCls} w-fit`}>
+                  <Truck className="w-4 h-4" />
+                  <span>تتبع طلبك</span>
+                </a>
               </div>
-              <a href={getStoreUrl(marketerId, 'track')} className={`${btnSecondaryCls} w-fit`}>
-                <Truck className="w-4 h-4" />
-                <span>تتبع طلبك</span>
-              </a>
             </section>
 
             <div className="flex flex-wrap items-center gap-3">

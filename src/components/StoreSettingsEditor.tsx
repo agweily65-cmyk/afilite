@@ -23,6 +23,7 @@ export function StoreSettingsEditor({
   const [bio, setBio] = useState(profile.bio || '');
   const [color, setColor] = useState(profile.color || '#0d6e64');
   const [logo, setLogo] = useState(profile.logo || '');
+  const [banner, setBanner] = useState(profile.banner || '');
   const [about, setAbout] = useState(profile.about || '');
   const [policies, setPolicies] = useState(profile.policies || '');
   const [gallery, setGallery] = useState<string[]>(Array.isArray(profile.gallery) ? profile.gallery.filter((g) => typeof g === 'string') : []);
@@ -48,6 +49,17 @@ export function StoreSettingsEditor({
       setLogo(dataUrl);
     } catch {
       notify('تعذر ضغط اللوجو', 'error');
+    }
+  };
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 1280, 0.78);
+      setBanner(dataUrl);
+    } catch {
+      notify('تعذر رفع صورة البنر', 'error');
     }
   };
 
@@ -87,6 +99,7 @@ export function StoreSettingsEditor({
         updatedAt: serverTimestamp(),
       };
       if (isMarketer || isAdminEdit) {
+        payload.banner = banner;
         payload.about = about.slice(0, 4000);
         payload.policies = policies.slice(0, 8000);
         payload.gallery = gallery.slice(0, 10);
@@ -172,6 +185,36 @@ export function StoreSettingsEditor({
             </div>
           </div>
         </div>
+        {isMarketer || isAdminEdit ? (
+          <div className="space-y-2 pt-2 border-t border-[#efeae0]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="block text-sm font-medium text-[#111c1a]">
+                بنر المتجر (صورة الغلاف العريضة)
+              </span>
+              <span className="text-xs text-[#6e7f7b]">يُفضّل مقاس أفقي مثل 1200×400</span>
+            </div>
+            {banner ? (
+              <div className="w-full aspect-[3/1] max-h-52 rounded-xl border border-[#e4ded0] overflow-hidden bg-[#efeae0]">
+                <SafeImage src={banner} alt="بنر المتجر" className="w-full h-full object-cover" />
+              </div>
+            ) : (
+              <div className="w-full h-24 rounded-xl border border-dashed border-[#d6cec0] bg-[#fbfaf6] flex items-center justify-center text-xs text-[#6e7f7b]">
+                لا يوجد بنر حالياً
+              </div>
+            )}
+            <div className="flex items-center gap-3">
+              <label className={btnSecondaryCls}>
+                <span>{banner ? 'تغيير البنر' : 'رفع بنر'}</span>
+                <input type="file" accept="image/*" className="hidden" onChange={handleBannerUpload} />
+              </label>
+              {banner ? (
+                <button type="button" onClick={() => setBanner('')} className="text-xs text-[#b91c1c] font-medium">
+                  إزالة البنر
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {isMarketer ? (

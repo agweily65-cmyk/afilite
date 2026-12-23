@@ -49,6 +49,7 @@ export interface Profile {
   bio: string;
   color: string;
   logo: string;
+  banner?: string;
   visits: number;
   clicks: number;
   storeMode: StoreMode;
